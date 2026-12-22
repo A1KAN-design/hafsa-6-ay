@@ -1344,86 +1344,9 @@ const dreamButton=document.getElementById('dream-button'); if(dreamButton){dream
   sync();
 })();
 </script>
-<script>
-// Music play/pause control; runs after the audio element exists.
-(function () {
-  const audio = document.getElementById('anniversary-audio');
-  const button = document.getElementById('local-music-toggle');
-  const dock = document.getElementById('local-music-player');
-  const status = document.getElementById('local-music-status');
-  if (!audio || !button || !dock) return;
 
-  function syncControls() {
-    const playing = !audio.paused && !audio.ended;
-    button.textContent = playing ? 'Ⅱ' : '▶';
-    button.setAttribute('aria-label', playing ? 'Müziği duraklat' : 'Müziği oynat');
-    dock.classList.toggle('playing', playing);
-    if (status) status.textContent = playing ? 'Şimdi çalıyor' :
-      (audio.currentTime > 0 ? 'Duraklatıldı' : 'Bu sayfanın kendi müziği');
-  }
-
-  button.addEventListener('click', async function (event) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (audio.paused || audio.ended) {
-      try { await audio.play(); }
-      catch (error) {
-        if (status) status.textContent = 'Oynatma engellendi; tekrar dokun.';
-      }
-    } else {
-      audio.pause();
-    }
-    syncControls();
-  });
-
-  ['play', 'playing', 'pause', 'ended', 'loadedmetadata'].forEach(function (name) {
-    audio.addEventListener(name, syncControls);
-  });
-  syncControls();
-})();
-</script>
 </div>
-<script>
-// Bind the music controls only after the audio element exists in the DOM.
-(function () {
-  const audio = document.getElementById('anniversary-audio');
-  const button = document.getElementById('local-music-toggle');
-  const dock = document.getElementById('local-music-player');
-  const status = document.getElementById('local-music-status');
-  if (!audio || !button || !dock) return;
 
-  function syncControls() {
-    const playing = !audio.paused && !audio.ended;
-    button.textContent = playing ? 'Ⅱ' : '▶';
-    button.setAttribute('aria-label', playing ? 'Müziği duraklat' : 'Müziği oynat');
-    dock.classList.toggle('playing', playing);
-    if (status) {
-      status.textContent = playing ? 'Şimdi çalıyor' :
-        (audio.currentTime > 0 ? 'Duraklatıldı' : 'Bu sayfanın kendi müziği');
-    }
-  }
-
-  button.addEventListener('click', async function (event) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (audio.paused || audio.ended) {
-      try {
-        await audio.play();
-      } catch (error) {
-        if (status) status.textContent = 'Oynatma engellendi; tekrar dokun.';
-      }
-    } else {
-      audio.pause();
-    }
-    syncControls();
-  });
-
-  ['play', 'playing', 'pause', 'ended', 'loadedmetadata'].forEach(function (name) {
-    audio.addEventListener(name, syncControls);
-  });
-  syncControls();
-})();
-</script>
 
 </body>
 
