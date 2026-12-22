@@ -1,0 +1,72 @@
+name: Fix music pause control
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/fix-music-pause.yml
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Add working play and pause control
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("index.html")
+          html = p.read_text(encoding="utf-8")
+          marker = '</audio>\n</div>\n\n</body>'
+          if "Attach the music control only after its audio element exists" in html:
+              print("Music control fix is already present.")
+              raise SystemExit(0)
+          if marker not in html:
+              raise SystemExit("Could not find the local audio player block.")
+          script = r"""<script>
+          /* Attach after the audio player is parsed so pause works on every device. */
+          (function () {
+            const audio = document.getElementById('anniversary-audio');
+            const button = document.getElementById('local-music-toggle');
+            const dock = document.getElementById('local-music-player');
+            const status = document.getElementById('local-music-status');
+            if (!audio || !button || !dock) return;
+            function sync() {
+              const playing = !audio.paused && !audio.ended;
+              button.textContent = playing ? 'Ⅱ' : '▶';
+              button.setAttribute('aria-label', playing ? 'Müziği duraklat' : 'Müziği oynat');
+              dock.classList.toggle('playing', playing);
+              if (status) status.textContent = playing ? 'Şimdi çalıyor' :
+                (audio.currentTime > 0 ? 'Duraklatıldı' : 'Bu sayfanın kendi müziği');
+            }
+            button.addEventListener('click', async function (event) {
+              event.preventDefault();
+              event.stopPropagation();
+              if (audio.paused || audio.ended) {
+                try { await audio.play(); }
+                catch (error) { if (status) status.textContent = 'Oynatma engellendi; tekrar dokun.'; }
+              } else {
+                audio.pause();
+              }
+              sync();
+            });
+            ['play','playing','pause','ended','loadedmetadata'].forEach(name => audio.addEventListener(name, sync));
+            sync();
+          })();
+          </script>"""
+          html = html.replace(marker, '</audio>\n</div>\n\n' + script + '\n</body>', 1)
+          p.write_text(html, encoding="utf-8")
+          print("Music control fixed.")
+          PY
+      - name: Commit the fix
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          git commit -m "Fix music play and pause control"
+          git push
