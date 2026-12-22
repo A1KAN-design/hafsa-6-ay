@@ -22,24 +22,30 @@ jobs:
         run: |
           python3 <<'PY'
           from pathlib import Path
-          import re
 
           path = Path("index.html")
           html = path.read_text(encoding="utf-8")
           original = html
 
-          patterns = [
-              r'<script>\\s*// Music play/pause control; runs after the audio element exists\\.[\\s\\S]*?</script>\\s*',
-              r'<script>\\s*// Bind the music controls only after the audio element exists in the DOM\\.[\\s\\S]*?</script>\\s*',
+          markers = [
+              "// Music play/pause control; runs after the audio element exists.",
+              "// Bind the music controls only after the audio element exists in the DOM.",
           ]
-          removed = 0
-          for pattern in patterns:
-              html, count = re.subn(pattern, "", html, flags=re.S)
-              removed += count
 
-          # Keep the existing post-audio listener, which is correctly placed after the audio element.
+          removed = 0
+          for marker in markers:
+              while marker in html:
+                  marker_at = html.find(marker)
+                  script_start = html.rfind("<script>", 0, marker_at)
+                  script_end = html.find("</script>", marker_at)
+                  if script_start < 0 or script_end < 0:
+                      raise SystemExit(f"Could not safely isolate duplicate handler: {marker}")
+                  script_end += len("</script>")
+                  html = html[:script_start] + html[script_end:]
+                  removed += 1
+
           if "Attach after the audio player is parsed so pause works on every device." not in html:
-              raise SystemExit("The original post-audio music handler was not found; refusing to remove handlers.")
+              raise SystemExit("The original post-audio handler was not found; refusing to remove handlers.")
 
           if html != original:
               path.write_text(html, encoding="utf-8")
@@ -57,5 +63,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          git commit -m "Remove duplicate music event handlers"
+          git commit -m "Keep only one music play pause handler"
           git push
