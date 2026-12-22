@@ -26,7 +26,53 @@ jobs:
 
           path = Path("index.html")
           html = path.read_text(encoding="utf-8")
-          marker = "</div>\\n\\n</body>"
+          marker = "</body>"
+          if "Music play/pause fix - after audio element" in html:
+              print("Music fix is already present.")
+              raise SystemExit(0)
+          if html.count(marker) < 1:
+              raise SystemExit("Closing body tag not found.")
+
+          fix = """<script>
+          // Music play/pause control; runs after the audio element exists.
+          (function () {
+            const audio = document.getElementById('anniversary-audio');
+            const button = document.getElementById('local-music-toggle');
+            const dock = document.getElementById('local-music-player');
+            const status = document.getElementById('local-music-status');
+            if (!audio || !button || !dock) return;
+
+            function syncControls() {
+              const playing = !audio.paused && !audio.ended;
+              button.textContent = playing ? 'Ⅱ' : '▶';
+              button.setAttribute('aria-label', playing ? 'Müziği duraklat' : 'Müziği oynat');
+              dock.classList.toggle('playing', playing);
+              if (status) status.textContent = playing ? 'Şimdi çalıyor' :
+                (audio.currentTime > 0 ? 'Duraklatıldı' : 'Bu sayfanın kendi müziği');
+            }
+
+            button.addEventListener('click', async function (event) {
+              event.preventDefault();
+              event.stopPropagation();
+              if (audio.paused || audio.ended) {
+                try { await audio.play(); }
+                catch (error) {
+                  if (status) status.textContent = 'Oynatma engellendi; tekrar dokun.';
+                }
+              } else {
+                audio.pause();
+              }
+              syncControls();
+            });
+
+            ['play', 'playing', 'pause', 'ended', 'loadedmetadata'].forEach(function (name) {
+              audio.addEventListener(name, syncControls);
+            });
+            syncControls();
+          })();
+          </script>
+          </body>"""
+          html = html.rsplit(marker, 1)[0] + fix + html.rsplit(marker, 1)[1]
           if "Bind the music controls after the audio element has been created" in html:
               print("Music fix is already present.")
               raise SystemExit(0)
