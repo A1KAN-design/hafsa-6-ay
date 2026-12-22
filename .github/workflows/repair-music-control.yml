@@ -1,4 +1,4 @@
-name: Repair anniversary music control
+name: Clean duplicate anniversary music handlers
 
 on:
   push:
@@ -9,138 +9,53 @@ on:
 
 permissions:
   contents: write
-  pages: write
 
 jobs:
-  repair:
+  clean:
     runs-on: ubuntu-latest
     steps:
       - name: Check out site
         uses: actions/checkout@v4
 
-      - name: Fix music play and pause controls
+      - name: Keep one play-pause listener
         shell: bash
         run: |
           python3 <<'PY'
           from pathlib import Path
+          import re
 
           path = Path("index.html")
           html = path.read_text(encoding="utf-8")
-          marker = "</body>"
-          if "Music play/pause fix - after audio element" in html:
-              print("Music fix is already present.")
-              raise SystemExit(0)
-          if html.count(marker) < 1:
-              raise SystemExit("Closing body tag not found.")
+          original = html
 
-          fix = """<script>
-          // Music play/pause control; runs after the audio element exists.
-          (function () {
-            const audio = document.getElementById('anniversary-audio');
-            const button = document.getElementById('local-music-toggle');
-            const dock = document.getElementById('local-music-player');
-            const status = document.getElementById('local-music-status');
-            if (!audio || !button || !dock) return;
+          patterns = [
+              r'<script>\\s*// Music play/pause control; runs after the audio element exists\\.[\\s\\S]*?</script>\\s*',
+              r'<script>\\s*// Bind the music controls only after the audio element exists in the DOM\\.[\\s\\S]*?</script>\\s*',
+          ]
+          removed = 0
+          for pattern in patterns:
+              html, count = re.subn(pattern, "", html, flags=re.S)
+              removed += count
 
-            function syncControls() {
-              const playing = !audio.paused && !audio.ended;
-              button.textContent = playing ? 'Ⅱ' : '▶';
-              button.setAttribute('aria-label', playing ? 'Müziği duraklat' : 'Müziği oynat');
-              dock.classList.toggle('playing', playing);
-              if (status) status.textContent = playing ? 'Şimdi çalıyor' :
-                (audio.currentTime > 0 ? 'Duraklatıldı' : 'Bu sayfanın kendi müziği');
-            }
+          # Keep the existing post-audio listener, which is correctly placed after the audio element.
+          if "Attach after the audio player is parsed so pause works on every device." not in html:
+              raise SystemExit("The original post-audio music handler was not found; refusing to remove handlers.")
 
-            button.addEventListener('click', async function (event) {
-              event.preventDefault();
-              event.stopPropagation();
-              if (audio.paused || audio.ended) {
-                try { await audio.play(); }
-                catch (error) {
-                  if (status) status.textContent = 'Oynatma engellendi; tekrar dokun.';
-                }
-              } else {
-                audio.pause();
-              }
-              syncControls();
-            });
-
-            ['play', 'playing', 'pause', 'ended', 'loadedmetadata'].forEach(function (name) {
-              audio.addEventListener(name, syncControls);
-            });
-            syncControls();
-          })();
-          </script>
-          </body>"""
-          html = html.rsplit(marker, 1)[0] + fix + html.rsplit(marker, 1)[1]
-          if "Bind the music controls after the audio element has been created" in html:
-              print("Music fix is already present.")
-              raise SystemExit(0)
-          if html.count(marker) != 1:
-              raise SystemExit("Expected audio-player closing marker was not found exactly once.")
-
-          fix = """</div>
-          <script>
-          // Bind the music controls only after the audio element exists in the DOM.
-          (function () {
-            const audio = document.getElementById('anniversary-audio');
-            const button = document.getElementById('local-music-toggle');
-            const dock = document.getElementById('local-music-player');
-            const status = document.getElementById('local-music-status');
-            if (!audio || !button || !dock) return;
-
-            function syncControls() {
-              const playing = !audio.paused && !audio.ended;
-              button.textContent = playing ? 'Ⅱ' : '▶';
-              button.setAttribute('aria-label', playing ? 'Müziği duraklat' : 'Müziği oynat');
-              dock.classList.toggle('playing', playing);
-              if (status) {
-                status.textContent = playing ? 'Şimdi çalıyor' :
-                  (audio.currentTime > 0 ? 'Duraklatıldı' : 'Bu sayfanın kendi müziği');
-              }
-            }
-
-            button.addEventListener('click', async function (event) {
-              event.preventDefault();
-              event.stopPropagation();
-              if (audio.paused || audio.ended) {
-                try {
-                  await audio.play();
-                } catch (error) {
-                  if (status) status.textContent = 'Oynatma engellendi; tekrar dokun.';
-                }
-              } else {
-                audio.pause();
-              }
-              syncControls();
-            });
-
-            ['play', 'playing', 'pause', 'ended', 'loadedmetadata'].forEach(function (name) {
-              audio.addEventListener(name, syncControls);
-            });
-            syncControls();
-          })();
-          </script>
-
-          </body>"""
-          path.write_text(html.replace(marker, fix), encoding="utf-8")
-          print("Music control fix added.")
+          if html != original:
+              path.write_text(html, encoding="utf-8")
+              print(f"Removed {removed} duplicate music listener(s).")
+          else:
+              print("No duplicate music listeners found.")
           PY
 
-      - name: Commit and push fix
+      - name: Commit cleanup
         run: |
+          if git diff --quiet; then
+            echo "No cleanup needed."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html
-          git commit -m "Fix anniversary music pause button"
+          git commit -m "Remove duplicate music event handlers"
           git push
-
-      - name: Rebuild GitHub Pages site
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          curl --fail-with-body -sS -X POST \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer ${GH_TOKEN}" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages/builds"
