@@ -1313,6 +1313,37 @@ const dreamButton=document.getElementById('dream-button'); if(dreamButton){dream
  </audio>
 </div>
 
+<script>
+/* Attach after the audio player is parsed so pause works on every device. */
+(function () {
+  const audio = document.getElementById('anniversary-audio');
+  const button = document.getElementById('local-music-toggle');
+  const dock = document.getElementById('local-music-player');
+  const status = document.getElementById('local-music-status');
+  if (!audio || !button || !dock) return;
+  function sync() {
+    const playing = !audio.paused && !audio.ended;
+    button.textContent = playing ? 'Ⅱ' : '▶';
+    button.setAttribute('aria-label', playing ? 'Müziği duraklat' : 'Müziği oynat');
+    dock.classList.toggle('playing', playing);
+    if (status) status.textContent = playing ? 'Şimdi çalıyor' :
+      (audio.currentTime > 0 ? 'Duraklatıldı' : 'Bu sayfanın kendi müziği');
+  }
+  button.addEventListener('click', async function (event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (audio.paused || audio.ended) {
+      try { await audio.play(); }
+      catch (error) { if (status) status.textContent = 'Oynatma engellendi; tekrar dokun.'; }
+    } else {
+      audio.pause();
+    }
+    sync();
+  });
+  ['play','playing','pause','ended','loadedmetadata'].forEach(name => audio.addEventListener(name, sync));
+  sync();
+})();
+</script>
 </body>
 
 
